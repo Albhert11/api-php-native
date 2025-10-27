@@ -1,64 +1,91 @@
 <?php
-spl_autoload_register(function($c){
-    $p = __DIR__.'/../..';
-    $c = str_replace('\\','/',$c);
-    $paths = ["$p/src/$c.php","$p/$c.php"];
-    foreach($paths as $f){
-        if(file_exists($f)) require $f;
+// === Autoloader ===
+spl_autoload_register(function ($class) {
+    $baseDir = __DIR__ . '/../';
+    $class = str_replace('\\', '/', $class);
+    $file = $baseDir . $class . '.php';
+    if (file_exists($file)) {
+        require $file;
     }
 });
 
-$cfg = require __DIR__.'/../config/env.php';
+// === Load config ===
+$cfg = require __DIR__ . '/../config/env.php';
 
 use Src\Helpers\Response;
 use Src\Middlewares\CorsMiddleware;
 
-// CORS preflight early (OPTIONS)
+// === Handle CORS ===
 CorsMiddleware::handle($cfg);
-if($_SERVER['REQUEST_METHOD']==='OPTIONS'){ http_response_code(204); exit; 
+
+// Preflight OPTIONS
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
 }
 
-$uri = strtok($_SERVER['REQUEST_URI'],'?');
-$base = rtrim(dirname($_SERVER['SCRIPT_NAME']),'/');
-$path = '/'.trim(str_replace($base,'',$uri),'/');
+// === URI dan Method ===
+$uri = strtok($_SERVER['REQUEST_URI'], '?');
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
+$path = str_replace($scriptDir, '', $uri);
+$path = '/' . trim($path, '/');
 $method = $_SERVER['REQUEST_METHOD'];
 
-// Routes map
+// === Routes ===
 $routes = [
-    // ROUTE BARU: GET /api/v1/version
-    ['GET','/api/v1/version','Src\\Controllers\\VersionController@getVersion'],
-    
-    ['GET','/api/v1/health','Src\\Controllers\\HealthController@show'],
-    ['POST','/api/v1/auth/login','Src\\Controllers\\AuthController@login'],
-    ['GET','/api/v1/users','Src\\Controllers\\UserController@index'],
-    ['GET','/api/v1/users/{id}','Src\\Controllers\\UserController@show'],
-    ['POST','/api/v1/users','Src\\Controllers\\UserController@store'],
-    ['PUT','/api/v1/users/{id}','Src\\Controllers\\UserController@update'],
-    ['DELETE','/api/v1/users/{id}','Src\\Controllers\\UserController@destroy'],
-    ['POST','/api/v1/upload','Src\\Controllers\\UploadController@store'],
+    // ✅ Root route
+    ['GET', '/', 'Src\\Controllers\\HealthController@show'],
+
+    ['GET', '/api/v1/health', 'Src\\Controllers\\HealthController@show'],
+    ['POST', '/api/v1/auth/login', 'Src\\Controllers\\AuthController@login'],
+
+    // User routes
+    ['GET', '/api/v1/users', 'Src\\Controllers\\UserController@index'],
+    ['GET', '/api/v1/users/{id}', 'Src\\Controllers\\UserController@show'],
+    ['POST', '/api/v1/users', 'Src\\Controllers\\UserController@store'],
+    ['PUT', '/api/v1/users/{id}', 'Src\\Controllers\\UserController@update'],
+    ['DELETE', '/api/v1/users/{id}', 'Src\\Controllers\\UserController@destroy'],
+
+    // Upload
+    ['POST', '/api/v1/upload', 'Src\\Controllers\\UploadController@store'],
 ];
 
-function matchRoute($routes,$method,$path){
-    foreach($routes as $r){
-        [$m,$p,$h]=$r;
-        if($m!==$method) continue;
-        $regex = preg_replace('#\{[^/]+\}#','([\w-]+)',$p);
-        if(preg_match('#^'.$regex.'$#',$path,$mch)){
-            array_shift($mch);
-            return [$h,$mch];
+// === Fungsi routing matcher ===
+function matchRoute(array $routes, string $method, string $path): array
+{
+    foreach ($routes as $route) {
+        [$m, $pattern, $handler] = $route;
+        if ($m !== $method) continue;
+
+        $regex = preg_replace('/\{\w+\}/', '([\w-]+)', $pattern);
+        if (preg_match('#^' . $regex . '$#', $path, $matches)) {
+            array_shift($matches);
+            return [$handler, $matches];
         }
     }
-    return [null,null];
+    return [null, null];
 }
 
-[$handler,$params]=matchRoute($routes,$method,$path);
-if(!$handler){ 
-    Response::jsonError(404,'Route not found'); 
+// === Cocokkan route ===
+[$handler, $params] = matchRoute($routes, $method, $path);
+
+// === Jika route tidak ditemukan ===
+if (!$handler) {
+    Response::jsonError(404, 'Route not found: ' . $path);
 }
 
-[$class,$action]=explode('@',$handler);
-if(!method_exists($class,$action)){ 
-    Response::jsonError(405,'Method not allowed'); 
+// === Panggil handler ===
+[$class, $action] = explode('@', $handler);
+if (!class_exists($class)) {
+    Response::jsonError(500, "Controller '$class' not found");
+}
+if (!method_exists($class, $action)) {
+    Response::jsonError(405, "Method '$action' not allowed in $class");
 }
 
-call_user_func_array([new $class($cfg),$action],$params);
+try {
+    $controller = new $class($cfg);
+    call_user_func_array([$controller, $action], $params);
+} catch (Throwable $e) {
+    Response::jsonError(500, "Internal Server Error: " . $e->getMessage());
+}

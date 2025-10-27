@@ -1,5 +1,5 @@
-.htaccess
 RewriteEngine On
+RewriteBase /API-PHP-NATIVE/public/
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.php [QSA,L]
