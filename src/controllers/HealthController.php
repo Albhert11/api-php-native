@@ -5,7 +5,6 @@ use Src\Helpers\Response;
 
 class HealthController
 {
-    // === Route default: /
     public function welcome()
     {
         Response::json([
@@ -17,11 +16,11 @@ class HealthController
                 'GET /api/v1/health' => 'Health check endpoint',
                 'POST /api/v1/auth/login' => 'User login endpoint',
                 'GET /api/v1/users' => 'List all users',
+                'GET /api/v1/contract' => 'API documentation',
             ]
         ]);
     }
 
-    // === Route: /api/v1/health
     public function show()
     {
         Response::json([
@@ -30,5 +29,10 @@ class HealthController
             'message' => 'API is running smoothly 🚀',
             'server_time' => date('Y-m-d H:i:s')
         ]);
+    }
+
+    public function contract()
+    {
+        include __DIR__ . '/../../public/api-contract.php';
     }
 }

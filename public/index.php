@@ -29,18 +29,21 @@ $uri = strtok($_SERVER['REQUEST_URI'], '?');
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
 $path = str_replace($scriptDir, '', $uri);
 $path = '/' . trim($path, '/');
+
+// ✅ FIX agar route tidak ketimpa /index.php
+$path = str_replace('/index.php', '', $path);
+
 $method = $_SERVER['REQUEST_METHOD'];
 
 // === Routes ===
 $routes = [
     // ✅ Root route
     ['GET', '/', 'Src\\Controllers\\HealthController@show'],
-
     ['GET', '/api/v1/health', 'Src\\Controllers\\HealthController@show'],
     ['POST', '/api/v1/auth/login', 'Src\\Controllers\\AuthController@login'],
-
-    // User routes
+    ['POST', '/api/v1/auth/register', 'Src\\Controllers\\AuthController@register'],
     ['GET', '/api/v1/users', 'Src\\Controllers\\UserController@index'],
+    ['GET', '/api/v1/contract', 'Src\\Controllers\\HealthController@contract'],
     ['GET', '/api/v1/users/{id}', 'Src\\Controllers\\UserController@show'],
     ['POST', '/api/v1/users', 'Src\\Controllers\\UserController@store'],
     ['PUT', '/api/v1/users/{id}', 'Src\\Controllers\\UserController@update'],
